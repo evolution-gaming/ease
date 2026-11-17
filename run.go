@@ -152,6 +152,8 @@ func (a *App) encode(plan encoding.Plan) error {
 			Elapsed:          res.Stats.Elapsed,
 			MaxRss:           res.Stats.MaxRss,
 			VideoDuration:    res.VideoDuration,
+			FrameRate:        res.FrameRate,
+			FrameCount:       res.FrameCount,
 			AvgEncodingSpeed: res.AvgEncodingSpeed,
 		})
 		logging.Debugf("Storing record (id=%v) with encoding metrics", id)

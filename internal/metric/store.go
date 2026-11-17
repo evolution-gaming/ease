@@ -112,6 +112,8 @@ type Record struct {
 	VQMElapsed       time.Duration
 	MaxRss           int64
 	VideoDuration    float64
+	FrameRate        string // As reported by ffprobe, e.g. "30000/1001".
+	FrameCount       int
 	AvgEncodingSpeed float64
 
 	PSNRMin          float64

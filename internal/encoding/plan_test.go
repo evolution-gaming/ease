@@ -9,6 +9,7 @@ package encoding
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -226,6 +227,14 @@ func Test_HappyPathPlanExecution(t *testing.T) {
 	t.Run("Encoding result should have average encoding speed", func(t *testing.T) {
 		for _, r := range gotResult.RunResults {
 			it.Should(t, r.AvgEncodingSpeed > 0, "got = %v, want > 0", r.AvgEncodingSpeed)
+		}
+	})
+	t.Run("Encoding result should have frame rate and frame count", func(t *testing.T) {
+		// Frame rate is kept as ffprobe reports it: an integer or a fraction.
+		fraction := regexp.MustCompile(`^[1-9][0-9]*(/[1-9][0-9]*)?$`)
+		for _, r := range gotResult.RunResults {
+			it.Should(t, fraction.MatchString(r.FrameRate), "%s: got FrameRate = %q, want a fraction", r.Name, r.FrameRate)
+			it.Should(t, r.FrameCount > 0, "%s: got FrameCount = %v, want > 0", r.Name, r.FrameCount)
 		}
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,7 +45,17 @@ func Test_RunApp_Run(t *testing.T) {
 		// Expect 2 records: CSV header + record for 1 encoding.
 		wantCount := 2
 		gotCount := len(records)
-		it.Should(t, gotCount == wantCount, "Unexpected number of records in report file: got = %v, want = %v", gotCount, wantCount)
+		it.Must(t, gotCount == wantCount, "Unexpected number of records in report file: got = %v, want = %v", gotCount, wantCount)
+
+		wantColumns := []string{
+			"Name", "SourceFile", "CompressedFile", "Cmd", "HStime", "HUtime",
+			"HElapsed", "Stime", "Utime", "Elapsed", "MaxRss", "VideoDuration",
+			"FrameRate", "FrameCount", "AvgEncodingSpeed",
+		}
+		header := records[0]
+		for _, col := range wantColumns {
+			it.Should(t, slices.Contains(header, col), "Report header missing %q column: %v", col, header)
+		}
 	})
 
 	t.Run("Should create plots", func(t *testing.T) {
