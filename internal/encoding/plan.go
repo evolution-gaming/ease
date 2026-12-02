@@ -98,13 +98,16 @@ func (s *EncoderCmd) Run() RunResult {
 	if r.Stats, err = metric.NewUsageStat(elapsed, r.Rusage()); err != nil {
 		r.AddError(fmt.Errorf("usage stats: %w", err))
 	}
-	// Add VideoDuration and also calculate approximation to average encoding speed.
+	// Add VideoDuration, FrameRate, FrameCount and also calculate approximation to
+	// average encoding speed.
 	vmeta, err := tools.FfprobeExtractMetadata(r.CompressedFile)
 	if err != nil {
 		logging.Infof("Unable to query compressed video metadata: %v", err)
 		r.AddError(err)
 	} else {
 		r.VideoDuration = vmeta.Duration
+		r.FrameRate = vmeta.FrameRate
+		r.FrameCount = vmeta.FrameCount
 		r.AvgEncodingSpeed = vmeta.Duration / elapsed.Seconds()
 	}
 	r.stderr = buf.Bytes()
@@ -289,6 +292,8 @@ type RunResult struct {
 	stderr           []byte
 	Stats            metric.UsageStat
 	VideoDuration    float64
+	FrameRate        string // As reported by ffprobe, e.g. "30000/1001".
+	FrameCount       int
 	AvgEncodingSpeed float64
 }
 
