@@ -228,18 +228,18 @@ func CreateBitratePlot(frameStats []FrameStat) (*plot.Plot, error) {
 	// future may consider to generalize.
 
 	// Bucket count should be same as video duration in seconds.
-	bSize := uint64(math.Floor(videoDuration)) + 1
+	bSize := uint64(math.Ceil(videoDuration))
 	// Create buckets for all types of interesting frames.
 	allFrameBuckets := make([]float64, bSize)
 	iFrameBuckets := make([]float64, bSize)
 	pFrameBuckets := make([]float64, bSize)
 
 	// Aggregate frame sizes into 1 second buckets.
-	minPts := frameStats[0].PtsTime
+	mts := frameStats[0].DtsTime
 	for _, p := range frameStats {
 		totSize += p.Size
-		// Use normalized time e.g. deal with negative PTS.
-		curSecond = uint64(math.Floor(p.PtsTime - minPts))
+		// Use normalized time e.g. deal with negative DTS.
+		curSecond = uint64(math.Floor(p.DtsTime - mts))
 		// Convert frame size to Kbits.
 		s := float64(p.Size*8) / 1000
 		allFrameBuckets[curSecond] += s
@@ -340,11 +340,11 @@ func CreateFrameSizePlot(frameStats []FrameStat) (*plot.Plot, error) {
 	var keyFrameSizes plotter.XYs
 	var pFrameSizes plotter.XYs
 
-	minPts := frameStats[0].PtsTime
+	mts := frameStats[0].DtsTime
 	for _, v := range frameStats {
 		xy := plotter.XY{
-			// Use normalized time e.g. deal with negative PTS.
-			X: float64(v.PtsTime - minPts),
+			// Use normalized time e.g. deal with negative DTS.
+			X: float64(v.DtsTime - mts),
 			Y: float64(v.Size) / 1000,
 		}
 
@@ -546,15 +546,16 @@ func createQuantileLines(p *plot.Plot, values []float64, quantiles ...float64) [
 
 // getDuration calculates video duration based on data from FrameStat slice.
 func getDuration(fs []FrameStat) float64 {
-	pts := make([]float64, 0, len(fs))
+	if len(fs) == 0 {
+		return 0
+	}
 	var acc float64
 	for _, v := range fs {
 		acc += v.DurationTime
-		pts = append(pts, v.PtsTime)
 	}
-	// There is no guarantee that PTS-es are in increasing order.
-	sort.Float64s(pts)
-	return math.Max((pts[len(pts)-1] - pts[0] + fs[0].DurationTime), acc)
+	// Packets are in decode order, so DTS-es are increasing.
+	first, last := fs[0], fs[len(fs)-1]
+	return math.Max(last.DtsTime-first.DtsTime+last.DurationTime, acc)
 }
 
 // GetFrameStats gets per-frame stats using ffprobe.
@@ -567,7 +568,7 @@ func GetFrameStats(videoFile, ffprobePath string) (FrameStats, error) {
 		"-threads", fmt.Sprint(runtime.NumCPU()),
 		"-select_streams", "v",
 		"-show_entries",
-		"packet=flags,pts_time,size,duration_time",
+		"packet=flags,pts_time,dts_time,size,duration_time",
 		"-of", "json=compact=1",
 		videoFile,
 	}
@@ -596,6 +597,7 @@ type FrameStat struct {
 	KeyFrame     bool
 	DurationTime float64
 	PtsTime      float64
+	DtsTime      float64
 	Size         uint64
 }
 
@@ -618,6 +620,7 @@ func (f *FrameStat) UnmarshalJSON(data []byte) error {
 	}
 	f.DurationTime = ps.DurationTime
 	f.PtsTime = ps.PtsTime
+	f.DtsTime = ps.DtsTime
 	f.Size = ps.Size
 
 	return nil
@@ -634,18 +637,18 @@ func (ff FrameStats) ToBitrate() ([]float64, error) {
 		return nil, fmt.Errorf("unexpected video duration: %v", videoDuration)
 	}
 	// Bucket count should be same as video duration in seconds.
-	bSize := uint64(math.Floor(videoDuration)) + 1
+	bSize := uint64(math.Ceil(videoDuration))
 	buckets := make([]float64, bSize)
 
 	var totSize uint64
 	var curSecond uint64
 
 	// Aggregate frame sizes into 1 second buckets.
-	minPts := ff[0].PtsTime
+	mts := ff[0].DtsTime
 	for _, p := range ff {
 		totSize += p.Size
-		// Use normalized time e.g. deal with negative PTS.
-		curSecond = uint64(math.Floor(p.PtsTime - minPts))
+		// Use normalized time e.g. deal with negative DTS.
+		curSecond = uint64(math.Floor(p.DtsTime - mts))
 		// Convert frame size to Kbits.
 		s := float64(p.Size*8) / 1000
 		buckets[curSecond] += s
@@ -662,6 +665,7 @@ type packetStat struct {
 	Flags        string  `json:"flags"`
 	DurationTime float64 `json:"duration_time,string"`
 	PtsTime      float64 `json:"pts_time,string"`
+	DtsTime      float64 `json:"dts_time,string"`
 	Size         uint64  `json:"size,string"`
 }
 
