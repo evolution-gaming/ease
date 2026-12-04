@@ -250,25 +250,30 @@ func CreateBitratePlot(frameStats []FrameStat) (*plot.Plot, error) {
 		}
 	}
 
-	// Prepare XYers of all frame types for plotting.
-	allValues := make(plotter.XYs, len(allFrameBuckets))
-	iValues := make(plotter.XYs, len(iFrameBuckets))
-	pValues := make(plotter.XYs, len(pFrameBuckets))
+	// Prepare XYers of all frame types for plotting. PostStep draws no
+	// horizontal segment after the last point, so each series gets an extra
+	// terminal point at X=bSize to show the last bucket.
+	allValues := make(plotter.XYs, len(allFrameBuckets)+1)
+	iValues := make(plotter.XYs, len(iFrameBuckets)+1)
+	pValues := make(plotter.XYs, len(pFrameBuckets)+1)
 
 	for i, v := range allFrameBuckets {
 		allValues[i].X = float64(i)
 		allValues[i].Y = v
 	}
+	allValues[bSize] = plotter.XY{X: float64(bSize), Y: allFrameBuckets[bSize-1]}
 
 	for i, v := range iFrameBuckets {
 		iValues[i].X = float64(i)
 		iValues[i].Y = v
 	}
+	iValues[bSize] = plotter.XY{X: float64(bSize), Y: iFrameBuckets[bSize-1]}
 
 	for i, v := range pFrameBuckets {
 		pValues[i].X = float64(i)
 		pValues[i].Y = v
 	}
+	pValues[bSize] = plotter.XY{X: float64(bSize), Y: pFrameBuckets[bSize-1]}
 
 	// Now create all lines to be placed on plot.
 	allLine, err := plotter.NewLine(allValues)
