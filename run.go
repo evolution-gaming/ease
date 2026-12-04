@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/csv"
 	"errors"
 	"flag"
@@ -206,6 +207,11 @@ func (a *App) encode(plan encoding.Plan) error {
 			continue
 		}
 
+		framesFile := strings.TrimSuffix(record.CompressedFile, filepath.Ext(record.CompressedFile)) + "_frames.csv"
+		if err := dumpFrameStats(fs, framesFile); err != nil {
+			logging.Infof("Error dumping per-frame stats to file %q: %s", framesFile, err)
+		}
+
 		brate, err := fs.ToBitrate()
 		if err != nil {
 			logging.Infof("Error while getting bitrate for %s: %s", record.CompressedFile, err)
@@ -377,15 +383,17 @@ func (a *App) saveReport() error {
 	if err != nil {
 		return fmt.Errorf("creating CSV report file: %w", err)
 	}
-	defer reportOut.Close()
+	defer reportOut.Close() // Close without checking error for early returns.
 
 	w := csv.NewWriter(reportOut)
 	if err := csvutil.NewEncoder(w).Encode(report); err != nil {
 		return fmt.Errorf("writing CSV report: %w", err)
 	}
 	w.Flush()
-
-	return nil
+	if err := w.Error(); err != nil {
+		return fmt.Errorf("flushing report %q: %w", reportPath, err)
+	}
+	return reportOut.Close()
 }
 
 // Run is main entry point into App execution.
@@ -443,4 +451,57 @@ func (a *App) Run(args []string) error {
 
 	logging.Info("Done")
 	return nil
+}
+
+// frameRow is a single row of the per-frame CSV file. The csv tags define
+// the file format, keep them stable.
+type frameRow struct {
+	Frame        int     `csv:"frame"`
+	PtsTime      float64 `csv:"pts_time"`
+	DtsTime      float64 `csv:"dts_time"`
+	DurationTime float64 `csv:"duration_time"`
+	Size         uint64  `csv:"size"`
+	Key          bool    `csv:"key"`
+}
+
+// dumpFrameStats is helper to save FrameStats to a CSV file. Rows are written
+// in display (PTS) order and numbered from 0. Field order is defiend by frameRow struct.
+func dumpFrameStats(fs analysis.FrameStats, framesFile string) error {
+	rows := make([]frameRow, 0, len(fs))
+	for _, f := range fs {
+		rows = append(rows, frameRow{
+			PtsTime:      f.PtsTime,
+			DtsTime:      f.DtsTime,
+			DurationTime: f.DurationTime,
+			Size:         f.Size,
+			Key:          f.KeyFrame,
+		})
+	}
+	// Packets come in decode order, sort them into display order.
+	slices.SortStableFunc(rows, func(a, b frameRow) int {
+		return cmp.Compare(a.PtsTime, b.PtsTime)
+	})
+	// Add frame numbering, this depends on PTS order.
+	for i := range rows {
+		rows[i].Frame = i
+	}
+
+	fh, err := os.Create(framesFile)
+	if err != nil {
+		return fmt.Errorf("creating CSV file %q: %w", framesFile, err)
+	}
+	defer fh.Close() // Close without checking error for early returns.
+
+	w := csv.NewWriter(fh)
+
+	cenc := csvutil.NewEncoder(w)
+	if err := cenc.Encode(rows); err != nil {
+		return fmt.Errorf("encoding CSV of frame stats: %w", err)
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return fmt.Errorf("flushing data on %q: %w", framesFile, err)
+	}
+
+	return fh.Close()
 }
